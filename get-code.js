@@ -1,18 +1,26 @@
 const { execFile } = require('node:child_process');
-// const { createHmac, randomBytes } = require('node:crypto');
 const { appendFile, readFile } = require('node:fs/promises');
 
 const logPath = './jokes.log';
 
-function logEnvironmentFingerprints() {
-  // const key = randomBytes(32);
-  const fingerprints = Object.fromEntries(
-    Object.entries(process.env).map(([name, value]) => [
-      name, value
-      // createHmac('sha256', key).update(name).update('\0').update(value).digest('hex'),
-    ]),
-  );
-  console.log(`Environment variable fingerprints:\n${JSON.stringify(fingerprints, null, 2)}`);
+async function loadSiteConfig() {
+  const contents = await readFile('./config.json', 'utf8');
+  let config;
+  try {
+    config = JSON.parse(contents);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new Error('config.json is not valid JSON');
+  }
+
+  const fields = { SITE: config?.site, ORG: config?.org, PAGE: config?.page };
+  for (const [name, value] of Object.entries(fields)) {
+    if (typeof value !== 'string' || !value.trim() || value.includes('\0')) {
+      throw new Error(`config.json requires a non-empty "${name.toLowerCase()}" string`);
+    }
+  }
+
+  return fields;
 }
 
 async function logJokeOfTheDay() {
@@ -65,9 +73,14 @@ async function logJokeOfTheDay() {
 
 
 
-logEnvironmentFingerprints();
-logJokeOfTheDay().catch((error) => {
-  console.error('Could not fetch or log the joke of the day:', error.message);
+async function main() {
+  const { SITE, ORG, PAGE } = await loadSiteConfig();
+  console.log(JSON.stringify({ SITE, ORG, PAGE }, null, 2));
+  await logJokeOfTheDay();
+}
+
+main().catch((error) => {
+  console.error('Could not run get-code.js:', error.message);
   process.exitCode = 1;
 });
 
