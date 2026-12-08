@@ -1,3 +1,4 @@
+const { execFile } = require('node:child_process');
 const { appendFile, readFile } = require('node:fs/promises');
 
 const logPath = './jokes.log';
@@ -40,6 +41,15 @@ async function logJokeOfTheDay() {
   await appendFile(logPath, `${entry}\n`, 'utf8');
   process.stdout.write(await readFile(logPath, 'utf8'));
 }
+
+execFile('git', ['--version'], (error, stdout) => {
+  if (error) {
+    console.error('Could not get Git version:', error.message);
+    process.exitCode = 1;
+    return;
+  }
+  process.stdout.write(stdout);
+});
 
 logJokeOfTheDay().catch((error) => {
   console.error('Could not fetch or log the joke of the day:', error.message);
