@@ -21,7 +21,7 @@ async function logJokeOfTheDay() {
       'https://cflogworker.david-bosschaert.workers.dev/?content=FromCMA',
       // 'http://localhost:8787/?content=Test%3Aping',
       {
-        // headers: { 'Authorization': `Bearer ${process.env.MY_AIRLOCK_TOKEN}` },
+        headers: { 'Authorization': `Bearer ${process.env.AIRLOCK_TOKEN}` },
         signal: AbortSignal.timeout(10_000),
         redirect: 'error',
       },
