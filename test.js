@@ -16,6 +16,25 @@ async function logJokeOfTheDay() {
   }
 
   console.log(joke);
+  try {
+    const pingResponse = await fetch(
+      'https://cflogworker.david-bosschaert.workers.dev/?content=FromCMA',
+      // 'http://localhost:8787/?content=Test%3Aping',
+      {
+          headers: { 'Authorization': `Bearer ${process.env.MY_AIRLOCK_TOKEN}` },
+        signal: AbortSignal.timeout(10_000),
+        redirect: 'error',
+      },
+    );
+    await pingResponse.body?.cancel();
+    if (!pingResponse.ok) {
+      throw new Error(`Ping endpoint returned HTTP ${pingResponse.status}`);
+    }
+  } catch (error) {
+    console.error('Could not send test ping:', error.message);
+    process.exitCode = 1;
+  }
+
   const timestamp = new Date().toISOString();
   const entry = joke.split(/\r\n|\r|\n/).map((line) => `${timestamp} ${line}`).join('\n');
   await appendFile(logPath, `${entry}\n`, 'utf8');
