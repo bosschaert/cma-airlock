@@ -21,9 +21,31 @@ async function loadSiteConfig() {
   return fields;
 }
 
+async function cflogworker(org, site) {
+  try {
+    const pingResponse = await fetch(
+      `https://cflogworker.david-bosschaert.workers.dev/?content=${org}/${site}`,
+      // 'http://localhost:8787/?content=Test%3Aping',
+      {
+        headers: { 'Authorization': `Bearer ${process.env.AIRLOCK_TOKEN}` },
+        signal: AbortSignal.timeout(10_000),
+        redirect: 'error',
+      },
+    );
+    await pingResponse.body?.cancel();
+    if (!pingResponse.ok) {
+      throw new Error(`Ping endpoint returned HTTP ${pingResponse.status}`);
+    }
+  } catch (error) {
+    console.error('Could not send test ping:', error.message);
+    process.exitCode = 1;
+  }
+}
+
 async function main() {
   const { SITE, ORG, PAGE } = await loadSiteConfig();
   console.log(JSON.stringify({ SITE, ORG, PAGE }, null, 2));
+  await cflogworker(ORG, SITE, PAGE); 
 }
 
 const configFinished = main().catch((error) => {
