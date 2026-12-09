@@ -35,7 +35,7 @@ async function getTarget(repo) {
     throw new Error(`Integrate origin/${branch} into the local checkout before uploading`);
   }
   const url = `https://airlock.aem.new/${org}/sites/${site}/codebase/${branch}`;
-  return { url, origin, branch, upstream, base, head, localRef };
+  return { url, origin, org, site, branch, upstream, base, head, localRef };
 }
 
 async function collectChanges(repo, base) {
@@ -95,6 +95,30 @@ async function syncCheckout(repo, target, commit, changes, token) {
   await git(repo, ['reset', '--hard', `origin/${branch}`]);
 }
 
+async function requestAdminCodeSync({ org, site, branch }, token) {
+  const response = await fetch(`https://api.aem.live/${org}/repos/${site}/code/${branch}/`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ paths: ['/*'] }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`Helix Admin returned HTTP ${response.status}`);
+  }
+
+  const jobUrl = (await response.json())?.links?.self;
+  if (typeof jobUrl !== 'string' || !jobUrl) {
+    throw new Error('Helix Admin accepted the request but did not return a job URL');
+  }
+  return jobUrl;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.length === 1 && args[0] === '--dry-run';
@@ -152,6 +176,13 @@ async function main() {
     throw new Error(`Upload succeeded, but the local checkout was not synced: ${error.message}`);
   }
   console.log(`Local codebase is up to date with origin/${branch}.`);
+
+  try {
+    const jobUrl = await requestAdminCodeSync(target, token);
+    console.log(`Helix Admin code sync submitted: ${jobUrl}`);
+  } catch (error) {
+    throw new Error(`Airlock upload succeeded, but Helix Admin code sync could not be confirmed: ${error.message}`);
+  }
 }
 
 main().catch((error) => {
