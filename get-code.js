@@ -72,7 +72,7 @@ async function main() {
   console.log(JSON.stringify({ SITE, ORG, PAGE }, null, 2));
   await cflogworker(ORG, SITE, PAGE);
   process.stdout.write(await runPlaywright('--version'));
-  process.stdout.write(await runPlaywright('install', 'chromium'));
+  // process.stdout.write(await runPlaywright('install', 'chromium'));
   await verifyChromium();
 }
 
