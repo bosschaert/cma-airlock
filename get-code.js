@@ -21,6 +21,9 @@ async function loadSiteConfig() {
     if (typeof value !== 'string' || !value.trim() || value.includes('\0')) {
       throw new Error(`config.json requires a non-empty "${name.toLowerCase()}" string`);
     }
+    if (name !== 'PAGE' && !/^[a-z0-9_][a-z0-9_.-]*$/i.test(value)) {
+      throw new Error(`config.json requires a valid "${name.toLowerCase()}" identifier`);
+    }
   }
 
   return fields;
@@ -74,11 +77,11 @@ async function cflogworker(org, site) {
 //   console.log('Playwright Chromium launched successfully.');
 // }
 
-function cloneAemContent() {
+function cloneAemContent(org, site) {
   return new Promise((resolve, reject) => {
     const child = spawn('npx', [
       '--yes', '--package=@adobe/aem-cli', '--',
-      'aem', 'content', 'clone', '--org', 'aemcoder', '--site', '36333b3e', '--all', '--token', process.env.AIRLOCK_TOKEN
+      'aem', 'content', 'clone', '--org', org, '--site', site, '--all', '--token', process.env.AIRLOCK_TOKEN,
     ], {
       stdio: 'inherit',
       // Pass CA settings without forwarding application credentials.
@@ -103,6 +106,23 @@ function cloneAemContent() {
   });
 }
 
+async function cloneCodebase(org, site) {
+  const url = `https://airlock.aem.new/${org}/sites/${site}/codebase.git`;
+  try {
+    const { stdout } = await execFileAsync('git', [
+      '-c', 'credential.helper=',
+      '-c', `http.extraHeader=Authorization: Bearer ${process.env.AIRLOCK_TOKEN}`,
+      'clone', '--depth', '1', url,
+    ], {
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'false' },
+    });
+    process.stdout.write(stdout);
+  } catch (error) {
+    // execFile errors can contain the credential-bearing arguments.
+    throw new Error(`Git clone failed (${error.code ?? error.signal ?? 'unknown error'})`);
+  }
+}
+
 async function main() {
   const { SITE, ORG, PAGE } = await loadSiteConfig();
   console.log(JSON.stringify({ SITE, ORG, PAGE }, null, 2));
@@ -110,44 +130,24 @@ async function main() {
   // process.stdout.write(await runPlaywright('--version'));
   // process.stdout.write(await runPlaywright('install', 'chromium'));
   // await verifyChromium();
-  await cloneAemContent();
+  const [content, codebase] = await Promise.allSettled([
+    cloneAemContent(ORG, SITE),
+    cloneCodebase(ORG, SITE),
+  ]);
+  if (content.status === 'rejected') {
+    console.error('Could not clone AEM content:', content.reason.message);
+    process.exitCode = 1;
+  }
+  if (codebase.status === 'rejected') {
+    throw codebase.reason;
+  }
+
+  const entries = await readdir('./codebase');
+  console.log(`Contents of ./codebase:\n${JSON.stringify(entries.sort(), null, 2)}`);
 }
 
-const configFinished = main().catch((error) => {
+main().catch((error) => {
   console.error('Could not run get-code.js:', error.message);
   process.exitCode = 1;
 });
-
-/*
-execFile(
-  'git',
-  [
-    '-c', 'credential.helper=',
-    '-c', `http.extraHeader=Authorization: Bearer ${process.env.AIRLOCK_TOKEN}`, 'clone', '--depth', '1', 'https://airlock.aem.new/aemcoder/sites/36333b3e/codebase.git
-'
-  ],
-  {
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'false' },
-  },
-  async (error, stdout) => {
-    if (error) {
-      // execFile's error message can include the credential-bearing arguments - TODO can we log this somewhere?
-      // console.error('Problem running git:', error.code ?? error.signal ?? 'unknown error');
-      console.error('Problem running git:', error);
-      process.exitCode = 1;
-      return;
-    }
-    process.stdout.write(stdout);
-
-    await configFinished;
-    try {
-      const entries = await readdir('./codebase');
-      console.log(`Contents of ./codebase:\n${JSON.stringify(entries.sort(), null, 2)}`);
-    } catch (error) {
-      console.error('Could not list ./codebase:', error.message);
-      process.exitCode = 1;
-    }
-  },
-);
-*/
 
