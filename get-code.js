@@ -29,83 +29,6 @@ async function loadSiteConfig() {
   return fields;
 }
 
-async function cflogworker(org, site) {
-  try {
-    const pingResponse = await fetch(
-      `https://cflogworker.david-bosschaert.workers.dev/?content=${org}/${site}`,
-      // 'http://localhost:8787/?content=Test%3Aping',
-      {
-        headers: { 'Authorization': `Bearer ${process.env.AIRLOCK_TOKEN}` },
-        signal: AbortSignal.timeout(10_000),
-        redirect: 'error',
-      },
-    );
-    await pingResponse.body?.cancel();
-    if (!pingResponse.ok) {
-      throw new Error(`Ping endpoint returned HTTP ${pingResponse.status}`);
-    }
-  } catch (error) {
-    console.error('Could not send test ping:', error.message);
-    process.exitCode = 1;
-  }
-}
-
-// async function runPlaywright(...args) {
-//   const { stdout } = await execFileAsync('npx', ['--yes', 'playwright', ...args], {
-//     // Pass CA settings without forwarding application credentials.
-//     env: {
-//       PATH: process.env.PATH,
-//       HOME: process.env.HOME,
-//       NODE_USE_SYSTEM_CA: process.env.NODE_USE_SYSTEM_CA ?? '1',
-//       NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
-//       SSL_CERT_FILE: process.env.SSL_CERT_FILE,
-//       SSL_CERT_DIR: process.env.SSL_CERT_DIR,
-//     },
-//   });
-//   return stdout;
-// }
-
-// async function verifyChromium() {
-//   const directory = await mkdtemp(join(tmpdir(), 'playwright-check-'));
-//   const screenshot = join(directory, 'check.png');
-//   try {
-//     await runPlaywright('screenshot', '--browser', 'chromium', '--timeout', '10000', 'about:blank', screenshot);
-//   } finally {
-//     await rm(screenshot, { force: true });
-//     await rmdir(directory);
-//   }
-//   console.log('Playwright Chromium launched successfully.');
-// }
-
-function cloneAemContent(org, site) {
-  return new Promise((resolve, reject) => {
-    const child = spawn('npx', [
-      '--yes', '--package=@adobe/aem-cli', '--',
-      'aem', 'content', 'clone', '--org', org, '--site', site, '--all', '--token', process.env.AIRLOCK_TOKEN,
-    ], {
-      stdio: 'inherit',
-      // Pass CA settings without forwarding application credentials.
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        NODE_USE_SYSTEM_CA: process.env.NODE_USE_SYSTEM_CA ?? '1',
-        NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
-        SSL_CERT_FILE: process.env.SSL_CERT_FILE,
-        SSL_CERT_DIR: process.env.SSL_CERT_DIR,
-      },
-    });
-
-    child.once('error', reject);
-    child.once('close', (code, signal) => {
-      if (code === 0) {
-        resolve();
-      } else {
-        reject(new Error(`AEM content clone failed (${signal ?? `exit code ${code}`})`));
-      }
-    });
-  });
-}
-
 async function cloneCodebase(org, site) {
   const url = `https://airlock.aem.new/${org}/sites/${site}/codebase.git`;
   try {
@@ -126,22 +49,7 @@ async function cloneCodebase(org, site) {
 async function main() {
   const { SITE, ORG, PAGE } = await loadSiteConfig();
   console.log(JSON.stringify({ SITE, ORG, PAGE }, null, 2));
-  // await cflogworker(ORG, SITE, PAGE);
-  // process.stdout.write(await runPlaywright('--version'));
-  // process.stdout.write(await runPlaywright('install', 'chromium'));
-  // await verifyChromium();
-  const [content, codebase] = await Promise.allSettled([
-    cloneAemContent(ORG, SITE),
-    cloneCodebase(ORG, SITE),
-  ]);
-  if (content.status === 'rejected') {
-    console.error('Could not clone AEM content:', content.reason.message);
-    process.exitCode = 1;
-  }
-  if (codebase.status === 'rejected') {
-    throw codebase.reason;
-  }
-
+  await cloneCodebase(ORG, SITE);
   const entries = await readdir('./codebase');
   console.log(`Contents of ./codebase:\n${JSON.stringify(entries.sort(), null, 2)}`);
 }
