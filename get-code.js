@@ -57,7 +57,8 @@ execFile(
   'git',
   [
     '-c', 'credential.helper=',
-    '-c', `http.extraHeader=authorization: Bearer ${process.env.AIRLOCK_TOKEN}`, 'clone', '--depth', '1', 'https://airlock-dinesh.franklin-prod.workers.dev/aemysites/sites/vanilla-gw/codebase.git'
+    '-c', `http.extraHeader=Authorization: Bearer ${process.env.AIRLOCK_TOKEN}`, 'clone', '--depth', '1', 'https://airlock.aem.new/aemcoder/sites/36333b3e/codebase.git
+'
   ],
   {
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'false' },
