@@ -1,4 +1,4 @@
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { appendFile, mkdtemp, readFile, readdir, rm, rmdir } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
@@ -47,41 +47,70 @@ async function cflogworker(org, site) {
   }
 }
 
-async function runPlaywright(...args) {
-  const { stdout } = await execFileAsync('npx', ['--yes', 'playwright', ...args], {
-    // Pass CA settings without forwarding application credentials.
-    env: {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      NODE_USE_SYSTEM_CA: process.env.NODE_USE_SYSTEM_CA ?? '1',
-      NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
-      SSL_CERT_FILE: process.env.SSL_CERT_FILE,
-      SSL_CERT_DIR: process.env.SSL_CERT_DIR,
-    },
-  });
-  return stdout;
-}
+// async function runPlaywright(...args) {
+//   const { stdout } = await execFileAsync('npx', ['--yes', 'playwright', ...args], {
+//     // Pass CA settings without forwarding application credentials.
+//     env: {
+//       PATH: process.env.PATH,
+//       HOME: process.env.HOME,
+//       NODE_USE_SYSTEM_CA: process.env.NODE_USE_SYSTEM_CA ?? '1',
+//       NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
+//       SSL_CERT_FILE: process.env.SSL_CERT_FILE,
+//       SSL_CERT_DIR: process.env.SSL_CERT_DIR,
+//     },
+//   });
+//   return stdout;
+// }
 
-async function verifyChromium() {
-  const directory = await mkdtemp(join(tmpdir(), 'playwright-check-'));
-  const screenshot = join(directory, 'check.png');
-  try {
-    await runPlaywright('screenshot', '--browser', 'chromium', '--timeout', '10000', 'about:blank', screenshot);
-  } finally {
-    await rm(screenshot, { force: true });
-    await rmdir(directory);
-  }
-  console.log('Playwright Chromium launched successfully.');
+// async function verifyChromium() {
+//   const directory = await mkdtemp(join(tmpdir(), 'playwright-check-'));
+//   const screenshot = join(directory, 'check.png');
+//   try {
+//     await runPlaywright('screenshot', '--browser', 'chromium', '--timeout', '10000', 'about:blank', screenshot);
+//   } finally {
+//     await rm(screenshot, { force: true });
+//     await rmdir(directory);
+//   }
+//   console.log('Playwright Chromium launched successfully.');
+// }
+
+function cloneAemContent() {
+  return new Promise((resolve, reject) => {
+    const child = spawn('npx', [
+      '--yes', '--package=@adobe/aem-cli', '--',
+      'aem', 'content', 'clone', '--org', 'aemcoder', '--site', '36333b3e', '--all', '--token', process.env.AIRLOCK_TOKEN
+    ], {
+      stdio: 'inherit',
+      // Pass CA settings without forwarding application credentials.
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        NODE_USE_SYSTEM_CA: process.env.NODE_USE_SYSTEM_CA ?? '1',
+        NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
+        SSL_CERT_FILE: process.env.SSL_CERT_FILE,
+        SSL_CERT_DIR: process.env.SSL_CERT_DIR,
+      },
+    });
+
+    child.once('error', reject);
+    child.once('close', (code, signal) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(new Error(`AEM content clone failed (${signal ?? `exit code ${code}`})`));
+      }
+    });
+  });
 }
 
 async function main() {
   const { SITE, ORG, PAGE } = await loadSiteConfig();
   console.log(JSON.stringify({ SITE, ORG, PAGE }, null, 2));
   // await cflogworker(ORG, SITE, PAGE);
-  console.log('*** Not installing playwright')
   // process.stdout.write(await runPlaywright('--version'));
   // process.stdout.write(await runPlaywright('install', 'chromium'));
   // await verifyChromium();
+  await cloneAemContent();
 }
 
 const configFinished = main().catch((error) => {
