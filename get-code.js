@@ -1,5 +1,10 @@
 const { execFile } = require('node:child_process');
-const { appendFile, readFile, readdir } = require('node:fs/promises');
+const { appendFile, mkdtemp, readFile, readdir, rm, rmdir } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { promisify } = require('node:util');
+
+const execFileAsync = promisify(execFile);
 
 async function loadSiteConfig() {
   const contents = await readFile('./config.json', 'utf8');
@@ -42,10 +47,33 @@ async function cflogworker(org, site) {
   }
 }
 
+async function runPlaywright(...args) {
+  const { stdout } = await execFileAsync('npx', ['--yes', 'playwright', ...args], {
+    // Keep application credentials out of the npm child process.
+    env: { PATH: process.env.PATH, HOME: process.env.HOME },
+  });
+  return stdout;
+}
+
+async function verifyChromium() {
+  const directory = await mkdtemp(join(tmpdir(), 'playwright-check-'));
+  const screenshot = join(directory, 'check.png');
+  try {
+    await runPlaywright('screenshot', '--browser', 'chromium', '--timeout', '10000', 'about:blank', screenshot);
+  } finally {
+    await rm(screenshot, { force: true });
+    await rmdir(directory);
+  }
+  console.log('Playwright Chromium launched successfully.');
+}
+
 async function main() {
   const { SITE, ORG, PAGE } = await loadSiteConfig();
   console.log(JSON.stringify({ SITE, ORG, PAGE }, null, 2));
-  await cflogworker(ORG, SITE, PAGE); 
+  await cflogworker(ORG, SITE, PAGE);
+  process.stdout.write(await runPlaywright('--version'));
+  process.stdout.write(await runPlaywright('install', 'chromium'));
+  await verifyChromium();
 }
 
 const configFinished = main().catch((error) => {
@@ -53,6 +81,7 @@ const configFinished = main().catch((error) => {
   process.exitCode = 1;
 });
 
+/*
 execFile(
   'git',
   [
@@ -83,4 +112,5 @@ execFile(
     }
   },
 );
+*/
 
