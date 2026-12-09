@@ -49,8 +49,15 @@ async function cflogworker(org, site) {
 
 async function runPlaywright(...args) {
   const { stdout } = await execFileAsync('npx', ['--yes', 'playwright', ...args], {
-    // Keep application credentials out of the npm child process.
-    env: { PATH: process.env.PATH, HOME: process.env.HOME },
+    // Pass CA settings without forwarding application credentials.
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      NODE_USE_SYSTEM_CA: process.env.NODE_USE_SYSTEM_CA ?? '1',
+      NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
+      SSL_CERT_FILE: process.env.SSL_CERT_FILE,
+      SSL_CERT_DIR: process.env.SSL_CERT_DIR,
+    },
   });
   return stdout;
 }
@@ -70,10 +77,11 @@ async function verifyChromium() {
 async function main() {
   const { SITE, ORG, PAGE } = await loadSiteConfig();
   console.log(JSON.stringify({ SITE, ORG, PAGE }, null, 2));
-  await cflogworker(ORG, SITE, PAGE);
-  process.stdout.write(await runPlaywright('--version'));
+  // await cflogworker(ORG, SITE, PAGE);
+  console.log('*** Not installing playwright')
+  // process.stdout.write(await runPlaywright('--version'));
   // process.stdout.write(await runPlaywright('install', 'chromium'));
-  await verifyChromium();
+  // await verifyChromium();
 }
 
 const configFinished = main().catch((error) => {
